@@ -25,6 +25,16 @@
 
   var hash0 = (location.hash || "").replace(/^#/, "");   // the router (site.js) handles pages, chapters and the 404 line
 
+  // (25 Nov 2026: the recording under a world's line, .proof, is 64 px wide wherever it shows, and hidden while the cards are
+  // on, yet its full-size poster was fetched all the same: it takes the small copy and poster its card names, assets/media/small.
+  // A poster site.js has already shown stays as it is.)
+  $$(".ar-card video[data-src-small]").forEach(function (cv) {
+    $$('.proof video[data-src="' + cv.getAttribute("data-src") + '"]').forEach(function (v) {
+      v.setAttribute("data-src", cv.getAttribute("data-src-small"));
+      if (v.hasAttribute("data-poster") && cv.getAttribute("data-poster-small")) v.setAttribute("data-poster", cv.getAttribute("data-poster-small"));
+    });
+  });
+
   /* ---------- WebGL: the scene into a buffer, then the buffer to the screen with grain ---------- */
   var canvas = $("#stage");
   var opts = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false };
@@ -258,7 +268,7 @@
     featW = Math.round(wide ? clamp(W * 0.105, 128, 200) : clamp(W * 0.2, 72, 96));
     document.documentElement.classList.toggle("ar-cards-narrow", featOn && !wide);
     document.documentElement.classList.toggle("ar-cards", featOn);
-    if (cards) cards.forEach(function (c) { c.style.width = featW + "px"; });
+    if (cards) cards.forEach(function (c) { c.style.width = featW + "px"; cardPoster(c); });
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     rsMax = locked || Math.min(dpr, phone ? 1.25 : 2, Math.sqrt((phone ? 1.6e6 : 4.5e6) / Math.max(1, W * H)));
     if (tq === null && gl) tq = (isGL2 && gl.getExtension("EXT_disjoint_timer_query_webgl2")) || false;
@@ -494,9 +504,28 @@
   var cards = $$(".ar-card"), cardBy = {}, featOn = false, featW = 0, cardOn = null;
   cards.forEach(function (c) { cardBy[c.dataset.w] = c; });
   function featFor(ph) { return featOn && !pageStage && cardBy[ph.W] && ph.cur >= 1 && ph.cur <= 7 ? smooth(0.6, 1, ph.rise) : 0; }
+  // (25 Nov 2026: a phone's card is about 68 px wide, and it fetched the full 1200 px films for it, 7.3 MB over the four. A card
+  // drawn under 300 device pixels wide, and every card of the narrow layout, takes the 288 px copy and poster that site.js
+  // names beside the full ones, assets/media/small; a wider card keeps the full film, and one that grows past its small
+  // copy moves up to it. A film already fetched is never swapped for a smaller one.)
+  function cardSmall(c, v) {
+    return document.documentElement.classList.contains("ar-cards-narrow") || (v.offsetWidth || featW) * (window.devicePixelRatio || 1) < 300;
+  }
+  function cardPoster(c) {
+    var v = c.querySelector("video"); if (!v || !v.dataset.posterSmall || !v.hasAttribute("data-poster")) return;   // once site.js has shown the poster it stays
+    if (!v.dataset.posterFull) v.dataset.posterFull = v.dataset.poster;
+    v.dataset.poster = cardSmall(c, v) ? v.dataset.posterSmall : v.dataset.posterFull;
+  }
+  function cardSrc(c, v) {
+    if (!v.dataset.srcSmall) return;
+    if (!v.dataset.srcFull) v.dataset.srcFull = v.dataset.src;
+    var want = cardSmall(c, v) ? v.dataset.srcSmall : v.dataset.srcFull, has = v.getAttribute("src");
+    if (!has) v.dataset.src = want;
+    else if (has === v.dataset.srcSmall && want === v.dataset.srcFull) { v.dataset.src = want; v.removeAttribute("src"); }
+  }
   function cardPlay(c, on) {
     var v = c && c.querySelector("video"); if (!v || !window.VFClips) return;
-    if (on) window.VFClips.play(v); else window.VFClips.stop(v);
+    if (on) { cardSrc(c, v); window.VFClips.play(v); } else window.VFClips.stop(v);
   }
   function placeCards(ph) {
     var f = featFor(ph), c = f > 0.002 ? cardBy[ph.W] : null;

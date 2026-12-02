@@ -346,8 +346,13 @@
   function finder() {
     return '<div class="finder"><div class="finder-row">' + FINDER.map(function (f, k) {
       var c = CLIPS[f[1]];
-      return '<a class="finder-clip ' + kindOf(c) + '" href="#work-' + f[0] + '" data-k="' + k + '" data-name="' + esc(f[2]) + '"><video muted loop playsinline preload="none" aria-hidden="true" poster="' + MEDIA + f[1] +
-        '.jpg" data-finder-src="' + MEDIA + f[1] + '.mp4"></video><span class="sr">' + esc(f[2]) + "</span></a>";
+      // (25 Nov 2026: a clip here is a small tile, 65 px wide on a phone, and a phone fetched the full 1200 px films for it, about
+      // 9.5 MB in 22 s. Where the tile is at most 300 device pixels wide it gets the 288 px copy and poster, assets/media/small.
+      // The tile's width as block.css lays the row out: stacked, a fifth of the page less its gutters and gaps; side by side, 148 px at most)
+      var vw = window.innerWidth, tile = window.matchMedia && matchMedia("(orientation: portrait), (max-width: 760px) and (min-height: 521px)").matches ? (vw - 2 * Math.max(16, Math.min(0.04 * vw, 64)) - 32) / 5 : Math.min(0.094 * vw, 148);
+      var dir = MEDIA + (tile * (window.devicePixelRatio || 1) > 300 ? "" : "small/");
+      return '<a class="finder-clip ' + kindOf(c) + '" href="#work-' + f[0] + '" data-k="' + k + '" data-name="' + esc(f[2]) + '"><video muted loop playsinline preload="none" aria-hidden="true" poster="' + dir + f[1] +
+        '.jpg" data-finder-src="' + dir + f[1] + '.mp4"></video><span class="sr">' + esc(f[2]) + "</span></a>";
     }).join("") + '</div><span class="finder-lock" aria-hidden="true"><span class="finder-scan"></span></span>' +
       '<p class="finder-read" aria-hidden="true"><span class="finder-tag"><i></i>Tracking</span><span class="finder-name"></span></p></div>';
   }
@@ -482,7 +487,9 @@
         MED.cites.map(function (c) { return "<li>" + esc(c[0]) + ' <a href="' + c[1] + '" target="_blank" rel="noopener">' + c[2] + NEWTAB + "</a></li>"; }).join("") + "</ul>");
     }
     if (v.results.items.length) body += sec(headSplit(esc(v.results.title), parasShort(v.results.text, true)) + '<ul class="figures">' + v.results.items.map(function (r) {
-      return '<li>' + (r[0] ? '<span class="fig">' + esc(r[0]) + "</span>" : "") + '<span class="fig-what">' + esc(r[1]) + '</span><span class="fig-src">Source: ' +
+      // a finding without a number (tourism, entertainment, education: "Raises...", "Boosts...", "Higher...") gets a rising line
+      // in the number's place, a picture only (30 Nov), so its words line up with the figures beside it; no word added
+      return '<li>' + (r[0] ? '<span class="fig">' + esc(r[0]) + "</span>" : '<span class="fig fig-up" aria-hidden="true"><svg viewBox="0 0 48 24" focusable="false"><path pathLength="1" d="M2 21 L15 13 L24 16 L42 5"/><circle cx="42" cy="5" r="2.6"/></svg></span>') + '<span class="fig-what">' + esc(r[1]) + '</span><span class="fig-src">Source: ' +
         (r[3] ? '<a href="' + esc(r[3]) + '" target="_blank" rel="noopener">' + esc(r[2]) + NEWTAB + "</a>" : esc(r[2])) + "</span></li>"; }).join("") + "</ul>", "band");
     var f = v.featured;
     if (f.title) body += sec('<div class="split feat-split"><div><h2>' + esc(f.title) + "</h2>" + points(f.text) + '</div><div class="feat-side">' +
@@ -1587,7 +1594,7 @@
     if (revealIo) { revealIo.disconnect(); revealIo = null; }
     if (REDUCE || !("IntersectionObserver" in window)) return;
     revealIo = new IntersectionObserver(function (es) { var n = 0; es.forEach(function (e) { if (e.isIntersecting) { if (e.target.classList.contains("rv-card")) e.target.style.setProperty("--i", n++); e.target.classList.add("in"); revealIo.unobserve(e.target); if (e.target.classList.contains("figures")) countFigs(e.target); } }); }, { rootMargin: "0px 0px -10% 0px" });
-    root.querySelectorAll(".page-body .three, .page-body .steps, .page-body .data, .page-body .team, .page-body .four, .page-body .figures, .post .pcards").forEach(function (g) {
+    root.querySelectorAll(".page-body .three, .page-body .steps, .page-body .data, .page-body .team, .page-body .four, .page-body .figures, .post .pcards, .page-body .faq-list, .post .post-faq, .page-body .index-list, .post .xr-three").forEach(function (g) {   // the industries list and a post's AR/MR/VR trio too (backlog F, 24 Nov afternoon)
       g.classList.add("rv"); [].forEach.call(g.children, function (c, k) { c.style.setProperty("--i", k); }); revealIo.observe(g);
     });
     root.querySelectorAll(".page-body .clip-frame, .page-body .g, .page-body .press-clip, .ar-photo-in").forEach(function (m) {
@@ -1701,6 +1708,23 @@
     tryPlay(v);
   }
   document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-reel]"); if (b) openReel(b); });
+  // an FAQ's answer glides open and shut instead of jumping (backlog F, 24 Nov): the question's box grows to the answer's
+  // height (or back to the question's), the answer fading in; a second press mid-way turns it round from where it is. The
+  // details element stays a details element (keyboard, find-in-page, screen readers as before). Never under reduced motion
+  document.addEventListener("click", function (e) {
+    var sum = !REDUCE && e.target.closest && e.target.closest(".qa > summary"), d = sum && sum.parentNode;
+    if (!d || !d.animate || !d.closest(".post, .faq-list")) return;
+    e.preventDefault();
+    var from = d.offsetHeight, opening = d._qaShut || !d.open, to;
+    if (d._qa) { d._qa.cancel(); d._qa = null; }
+    d._qaShut = !opening; d.classList.toggle("qa-shut", !opening);
+    if (opening) { d.open = true; to = d.offsetHeight; }
+    else { d.open = false; to = d.offsetHeight; d.open = true; }
+    d.style.overflow = "hidden";
+    var a = d._qa = d.animate({ height: [from + "px", to + "px"] }, { duration: Math.min(520, 240 + Math.abs(to - from) * 0.5), easing: "cubic-bezier(.2, .8, .2, 1)" });
+    if (opening) [].forEach.call(d.children, function (c) { if (c !== sum && c.animate) c.animate({ opacity: [0, 1], transform: ["translateY(-6px)", "none"] }, { duration: 420, delay: 60, easing: "ease-out", fill: "backwards" }); });
+    a.onfinish = function () { if (d._qa !== a) return; d._qa = null; d.style.overflow = ""; if (d._qaShut) { d.open = false; d._qaShut = false; d.classList.remove("qa-shut"); } };
+  });
 
   // on the homepage, where a world has real work behind it, the recording sits under its plain line (wide screens only), and,
   // where the 3D runs on a wide screen, stands beside its world as a feature, pinned to it like a label seen through a phone
@@ -1720,7 +1744,7 @@
     if (!cardsBox) { cardsBox = document.createElement("div"); cardsBox.className = "ar-cards-box"; cardsBox.setAttribute("aria-hidden", "true"); document.body.appendChild(cardsBox); }
     var f = document.createElement("figure"); f.className = "ar-card " + kindOf(c); f.dataset.w = p[0];
     f.innerHTML = '<div class="ar-card-in"><div class="clip-frame" style="aspect-ratio:' + c[0] + " / " + c[1] + '"><video muted loop playsinline preload="none" data-poster="' + MEDIA + p[2] +
-      '.jpg" data-src="' + MEDIA + p[2] + '.mp4"></video></div><svg class="ar-card-br" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><path d="M0 12V0H12M88 0H100V12M100 88V100H88M12 100H0V88"/></svg>' +
+      '.jpg" data-src="' + MEDIA + p[2] + '.mp4" data-poster-small="' + MEDIA + "small/" + p[2] + '.jpg" data-src-small="' + MEDIA + "small/" + p[2] + '.mp4"></video></div><svg class="ar-card-br" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><path d="M0 12V0H12M88 0H100V12M100 88V100H88M12 100H0V88"/></svg>' +
       '<span class="ar-card-scan"></span></div><figcaption><span class="ar-card-tag"><i></i>' + (c[2] === "phone" ? "AR capture" : "Filmed live") + '</span><a href="#work-' + p[3] + '" tabindex="-1">' + esc(p[5]) + "</a></figcaption>";
     cardsBox.appendChild(f);
   });
@@ -1748,7 +1772,7 @@
     if (h.indexOf("work-") === 0) { var c = caseBy(h.slice(5)); return c ? { title: cardOf(c.slug).title, html: function () { return pageCase(c); }, stage: CASE_FILM[c.slug] ? null : [c.world, 0] } : null; }
     if (h.indexOf("for-") === 0) { var id = h.slice(4), w = IND[id] ? IND[id].n || IND[id].world : 0; return w ? { title: nicheName(id), html: function () { return pageIndustry(id); }, stage: [w, 0] } : null; }
     if (h === "industries") return { title: "Industries", html: pageIndustries, stage: [0, 0.3] };   // the box beginning to open
-    if (h === "shows") return { title: "Events", html: pageShows, stage: [5, 0] };   // the booth floor; named as the menu names it
+    if (h === "shows" || showHash(h)) return { title: "Events", html: pageShows, stage: [5, 0] };   // the booth floor; named as the menu names it (show-awe is that page, at that show)
     if (h === "studio") return { title: "About us", html: pageStudio, stage: null };   // the team, not the block (Josh, 28 Oct)
     if (h === "blog" || h === "journal") return { title: "Blog", html: pageJournal, stage: null };   // the wireframe book, not the block (Vemir, 18 Nov)
     if (h.indexOf("blog-") === 0) { var post = postBy(h.slice(5)); return post ? { title: post.title, html: function () { return pagePost(post); }, stage: null } : null; }   // a post reads on plain paper
@@ -1773,16 +1797,42 @@
   try { PATHS = JSON.parse(root.getAttribute("data-paths") || "{}") || {}; } catch (e) { PATHS = {}; }
   Object.keys(PATHS).forEach(function (r) { ROUTE_AT[PATHS[r]] = r; });
   var REAL_ON = Object.keys(PATHS).length > 0;
+  // A page's structured data (its breadcrumbs, a post's Article and FAQ data) sits in the head in blocks marked data-ld,
+  // written by tools/build-public.py. After an in-site click the head kept the first page's until a full load (27 Nov
+  // 2026): now the marked blocks are swapped for the opened page's, from the file <html data-ld> names, which the same
+  // build writes from the same data. The file is fetched once, on the first move away from the page the visit began on;
+  // if it can't be read, the blocks of a page no longer shown go, since none is better than another page's.
+  var LD_AT = root.getAttribute("data-ld") || "", LD = null, ldAsked = false, ldWant = landRoute;
+  function ldDraw() {
+    document.head.querySelectorAll("script[data-ld]").forEach(function (s) { s.remove(); });
+    ((LD && LD[ldWant]) || []).forEach(function (o) {
+      var s = document.createElement("script"); s.type = "application/ld+json"; s.setAttribute("data-ld", "");
+      s.textContent = JSON.stringify(o); document.head.appendChild(s);
+    });
+  }
+  function pageData(r) {
+    if (!LD_AT) return;
+    ldWant = r;
+    if (LD) return ldDraw();
+    if (ldAsked || r === landRoute) return;   // still on the page the head was written for (or the file is on its way)
+    ldAsked = true;
+    fetch(LD_AT).then(function (x) { if (!x.ok) throw 0; return x.json(); }).then(function (j) { LD = j || {}; ldDraw(); }, function () { LD = {}; ldDraw(); });
+  }
+  // one show on the Events page ("See the show" under a post's show-floor photo: #show-awe, #show-expo, #show-nrf) is that
+  // page scrolled to the show, /events/#show-awe where the pages have addresses (25 Nov 2026: it opened the homepage with
+  // the missing-slice line)
+  function showHash(h) { return h.indexOf("show-") === 0 && SHOWS.some(function (s) { return s.id === h.slice(5); }); }
+  function pathOf(r) { return PATHS[r] || (PATHS.shows && showHash(r) ? PATHS.shows + "#" + r : ""); }
   function asked() { return (location.hash || "").replace(/^#/, "") || ROUTE_AT[location.pathname] || (location.pathname === landPath ? landRoute : ""); }
   // a link to a page with its own address points there (copy link, open in a new tab, a crawler all get the real one)
   function realLinks(scope) {
     if (!REAL_ON || !scope) return;
-    [].forEach.call(scope.querySelectorAll('a[href^="#"]'), function (a) { var r = a.getAttribute("href").slice(1); if (PATHS[r]) a.setAttribute("href", PATHS[r]); });
+    [].forEach.call(scope.querySelectorAll('a[href^="#"]'), function (a) { var r = a.getAttribute("href").slice(1); if (pathOf(r)) a.setAttribute("href", pathOf(r)); });
   }
   // an old # address (a link shared before, the block's own jump to an industry) settles on the real one, in place
   function settle(h) {
     if (!REAL_ON || !location.hash) return;
-    var to = PATHS[h] ? PATHS[h] + location.search : location.pathname !== "/" ? "/" + location.search + location.hash : "";
+    var to = PATHS[h] ? PATHS[h] + location.search : pathOf(h) ? PATHS.shows + location.search + location.hash : location.pathname !== "/" ? "/" + location.search + location.hash : "";
     if (to) { history.replaceState(history.state, "", to); seen = location.href; }
   }
   // one title per page, however it was reached: an industry, project or post with its own address is titled by its heading,
@@ -1792,7 +1842,8 @@
     var h1 = /^(for|work|blog)-/.test(h) && $("h1", pages), t = h1 ? h1.textContent.replace(/\u00ad/g, "").replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "") : "";   // a title's deliberate no-break space stays
     return (t || r.title) + ", Virtual Fudge";
   }
-  var lostTimer = 0;
+  var lostTimer = 0, showLet = false;   // showLet: the visitor has taken the scroll, so a show stops being held in place
+  ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (ev) { window.addEventListener(ev, function () { showLet = true; }, { passive: true }); });
   // the skip link: on the homepage it jumps to the chapters; on a page it moves to that page's heading, never off the page
   var skip = $(".skip"), skipHome = skip ? skip.textContent : "";
   if (skip) skip.addEventListener("click", function (e) {
@@ -1804,8 +1855,9 @@
     var h = asked();
     settle(h);
     var r = route(h), lost = $("#lost");
+    pageData(r ? (showHash(h) ? "shows" : h === "journal" ? "blog" : h) : "");
     // the header and the menu mark the section you are in
-    var sec = h.indexOf("work") === 0 ? "work" : h === "industries" || h.indexOf("for-") === 0 ? "industries" : h === "journal" || h.indexOf("blog") === 0 ? "blog" : ["shows", "studio", "contact", "start", "careers"].indexOf(h) > -1 ? h : r ? "" : "home";
+    var sec = h.indexOf("work") === 0 ? "work" : h === "industries" || h.indexOf("for-") === 0 ? "industries" : h === "journal" || h.indexOf("blog") === 0 ? "blog" : showHash(h) ? "shows" : ["shows", "studio", "contact", "start", "careers"].indexOf(h) > -1 ? h : r ? "" : "home";
     document.querySelectorAll("[data-nav]").forEach(function (a) { if (a.getAttribute("data-nav") === sec) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     if (lost && !lost.hidden && (r || !h || CHAPTERS.indexOf(h) > -1)) { lost.hidden = true; clearTimeout(lostTimer); }   // somewhere real: the missing-slice line goes
     if (r) {
@@ -1823,10 +1875,28 @@
       if (skip) skip.textContent = "Skip to the content";
       wireGalleries(pages);
       wireFinder(pages); wireCards(pages); wireReveal(pages); wirePeek(pages); wireRead(pages); wireArt(pages);
-      document.title = h === landRoute && location.pathname === landPath ? landTitle : pageTitle(h, r);
+      document.title = (showHash(h) ? "shows" : h) === landRoute && location.pathname === landPath ? landTitle : pageTitle(h, r);
       if (window.VFStage) window.VFStage.page(r.stage || false);
-      window.scrollTo({ top: 0, behavior: "instant" });
-      if (!first) { var h1 = $("h1", pages); if (h1) h1.focus({ preventScroll: true }); }
+      // a page opens at its top; one show opens at that show, its rule just under the header (the header would cover the
+      // show's name otherwise), and keyboard and screen-reader focus moves to that name. Again over the next second, until
+      // the visitor scrolls or presses something: photos above the show are still finding their height, the browser makes
+      // its own jump to the # once the page has loaded, and Forward puts back its own scroll
+      var show = showHash(h) && document.getElementById(h), showHd = show && show.querySelector("h2");
+      var toShow = function () {
+        if (current !== h || !show.isConnected || showLet) return;
+        var bar = $("header.top"), under = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+        window.scrollTo({ top: Math.max(0, window.scrollY + show.getBoundingClientRect().top - under), behavior: "instant" });
+        // the working copy follows the # itself, and Chrome then drops the focus once the show exists: back onto its name
+        if (!first && showHd && document.activeElement !== showHd) showHd.focus({ preventScroll: true });
+      };
+      if (show) {
+        if (showHd && !first) showHd.tabIndex = -1;
+        current = h; showLet = false; toShow();
+        [60, 300, 900].forEach(function (ms) { setTimeout(toShow, ms); });
+        if (document.readyState !== "complete") window.addEventListener("load", function () { toShow(); setTimeout(toShow, 60); }, { once: true });
+      }
+      else window.scrollTo({ top: 0, behavior: "instant" });
+      if (!first) { var h1 = $("h1", pages); if (!showHd && h1) h1.focus({ preventScroll: true }); }
       current = h;
       return;
     }
@@ -1840,7 +1910,10 @@
     current = null;
     if (h && CHAPTERS.indexOf(h) > -1) {
       // a jump to a chapter (the index, the skip link) also moves keyboard and screen-reader focus to it
-      var t = document.getElementById(h), hd = t && t.querySelector("h1, h2");
+      // (25 Nov 2026: Home too, from the phone menu or the footer. Its heading takes tabindex here, not in index.html: the
+      // real pages carry it as a paragraph, and tools/build-public.py finds it by its exact tag)
+      var t = document.getElementById(h), hd = t && (t.querySelector("h1, h2") || (h === "top" && t.querySelector(".display")));
+      if (hd && h === "top") hd.tabIndex = -1;
       if (t) setTimeout(function () { t.scrollIntoView({ behavior: first ? "instant" : "smooth" }); if (!first && hd && hd.tabIndex === -1) hd.focus({ preventScroll: true }); }, first ? 60 : 0);
     }
     else if (h && h.indexOf("s.") !== 0) { lost.hidden = false; clearTimeout(lostTimer); lostTimer = setTimeout(function () { lost.hidden = true; }, 6000); }
@@ -1857,9 +1930,9 @@
     var a = e.target.closest && e.target.closest("a[href]"); if (!a || a.target || a.hasAttribute("download")) return;
     var href = a.getAttribute("href"), r = "";
     if (href.charAt(0) === "#") r = href.slice(1);
-    else if (a.origin === location.origin && !a.search) r = a.pathname === "/" ? a.hash.slice(1) : a.hash ? "" : ROUTE_AT[a.pathname] || "";
+    else if (a.origin === location.origin && !a.search) r = a.pathname === "/" ? a.hash.slice(1) : a.hash ? (ROUTE_AT[a.pathname] === "shows" && showHash(a.hash.slice(1)) ? a.hash.slice(1) : "") : ROUTE_AT[a.pathname] || "";
     if (!r) return;
-    var to = PATHS[r] || (location.pathname === "/" ? "" : "/#" + r);
+    var to = pathOf(r) || (location.pathname === "/" ? "" : "/#" + r);
     if (!to) return;
     e.preventDefault(); closeMenu(false);
     if (to !== location.pathname + location.hash) history.pushState(null, "", to);
