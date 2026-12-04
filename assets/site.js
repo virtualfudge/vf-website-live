@@ -10,7 +10,7 @@
 
   var STUDIO = {
     email: "hi@virtualfudge.com", partners: "partnerships@virtualfudge.com", careers: "careers@virtualfudge.com", press: "pr@virtualfudge.com",
-    phone: "+1 646 470 9997", tel: "+16464709997",          // the studio's number, confirmed by Vemir (7 Oct)
+    phone: "(516) 440-3347", tel: "+15164403347",          // the studio's number (Vemir, 4 Dec 2026)
     book: "https://calendar.app.google/aTmHkh5B71PkiYVe7",
     // Brevo's hosted sign-up page, form "Website newsletter" -> list "Website newsletter", double opt-in (made 26 Oct); "" = the email-app fallback
     newsletter: "https://20d8c190.sibforms.com/serve/MUIFAMPXWGzD5XZJWYQ6r2o8_qxZeWLL8xuiLSaAl--UQOpoSDFBJI_XBzcP_Eh1vm-eCp4WXjK9BP4VSaL8GEbwV2DipCzjE_bVSJ0F5HhboQwVVB7e-Ta7YG8a9K4L0EsAKDcyYfe44t1TfTM4PgqNvlPYXItsUDv3il1JIVt2EDQEx8VY7NymtvPkwNdrANJ2hKAJyBjwD2B0",
